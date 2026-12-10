@@ -2,7 +2,6 @@
 # Not redistributed; place the folders in the repo root to reproduce training.
 /*/
 !/output/
-!/assets/
 
 # Python
 __pycache__/
