@@ -1,4 +1,32 @@
+<div align="center">
+
 # Carspect
+
+### Know which side of the car every damage is on.
+
+*The viewpoint engine for AI-powered vehicle damage inspection — from a single photo to "dent on the **rear-left** panel" in ~60 ms, fully on-device.*
+
+<br>
+
+![Python](https://img.shields.io/badge/Python-3.8+-3776AB?style=for-the-badge&logo=python&logoColor=white)
+![PyTorch](https://img.shields.io/badge/PyTorch-2.1-EE4C2C?style=for-the-badge&logo=pytorch&logoColor=white)
+![TensorFlow Lite](https://img.shields.io/badge/TFLite-Edge_Ready-FF6F00?style=for-the-badge&logo=tensorflow&logoColor=white)
+![ONNX](https://img.shields.io/badge/ONNX-opset_13-005CED?style=for-the-badge&logo=onnx&logoColor=white)
+
+![Accuracy](https://img.shields.io/badge/Accuracy-88.0%25-2ea44f?style=flat-square)
+![Macro F1](https://img.shields.io/badge/Macro_F1-0.87-2ea44f?style=flat-square)
+![Model size](https://img.shields.io/badge/Model-2.4_MB-blue?style=flat-square)
+![Speed](https://img.shields.io/badge/CPU-14.3_FPS-blue?style=flat-square)
+
+[Running it](#running-it) •
+[The problem](#the-problem) •
+[How I approached it](#how-i-approached-it) •
+[Results](#results) •
+[Training it yourself](#training-it-yourself)
+
+</div>
+
+---
 
 Carspect figures out which side of a car a photo was taken from. It's meant to sit inside a car damage inspection flow: once you know the viewpoint of a photo, you know which side of the car any damage in it belongs to.
 
