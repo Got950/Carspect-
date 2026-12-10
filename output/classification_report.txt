@@ -1,0 +1,23 @@
+Best Validation Accuracy: 0.8799
+Standard: 0.8622 | TTA: 0.8799
+
+              precision    recall  f1-score   support
+
+       front       0.93      0.90      0.91       252
+   frontleft       0.79      0.90      0.84       125
+  frontright       0.88      0.88      0.88        94
+        rear       0.85      0.91      0.88       101
+    rearleft       0.91      0.80      0.85       131
+   rearright       0.87      0.89      0.88        88
+
+    accuracy                           0.88       791
+   macro avg       0.87      0.88      0.87       791
+weighted avg       0.88      0.88      0.88       791
+
+Confusion Matrix:
+[[226  15   7   3   0   1]
+ [  7 112   0   1   3   2]
+ [  7   0  83   1   1   2]
+ [  1   0   0  92   5   3]
+ [  1  11   1   9 105   4]
+ [  0   3   3   2   2  78]]

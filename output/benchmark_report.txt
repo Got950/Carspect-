@@ -1,0 +1,18 @@
+TFLite Benchmark (TF 2.13.0, 100 runs)
+
+model_float32.tflite
+  Size:    8.49 MB
+  Mean:    70.05 ms
+  Median:  61.16 ms
+  P95:     124.05 ms
+  P99:     127.89 ms
+  FPS:     14.3
+
+model_quantized.tflite
+  Size:    2.40 MB
+  Mean:    666.85 ms
+  Median:  667.45 ms
+  P95:     701.94 ms
+  P99:     711.42 ms
+  FPS:     1.5
+

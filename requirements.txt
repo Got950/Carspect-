@@ -1,0 +1,11 @@
+torch>=2.0.0
+torchvision>=0.15.0
+tensorflow>=2.10.0
+numpy>=1.22.0
+pandas>=1.4.0
+scikit-learn>=1.0
+matplotlib>=3.5.0
+onnx>=1.13.0
+onnx2tf>=1.17.0
+onnx_graphsurgeon
+Pillow>=9.0

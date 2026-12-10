@@ -1,0 +1,30 @@
+Error Analysis Report
+==================================================
+Accuracy: 692/791 (87.48%)
+Total misclassifications: 99
+
+Top confusion pairs:
+        True ->    Predicted  Count  Avg Conf
+-------------------------------------------------------
+    rearleft ->    frontleft     14  0.541
+  frontright ->        front     12  0.557
+   frontleft ->        front     11  0.713
+       front ->    frontleft      9  0.620
+        rear ->     rearleft      7  0.567
+    rearleft ->         rear      6  0.548
+        rear ->    rearright      5  0.666
+  frontright ->    rearright      4  0.606
+        rear ->        front      4  0.564
+    rearleft ->    rearright      4  0.342
+   rearright ->         rear      4  0.670
+       front ->   frontright      3  0.532
+   frontleft ->     rearleft      3  0.696
+   rearright ->    frontleft      3  0.485
+   rearright ->     rearleft      2  0.409
+       front ->         rear      2  0.444
+    rearleft ->   frontright      1  0.518
+       front ->     rearleft      1  0.380
+  frontright ->         rear      1  0.966
+       front ->    rearright      1  0.431
+   rearright ->   frontright      1  0.679
+   frontleft ->    rearright      1  0.508

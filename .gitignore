@@ -1,0 +1,22 @@
+# Raw dataset: one folder per vehicle (images + via_region_data.json).
+# Not redistributed; place the folders in the repo root to reproduce training.
+/*/
+!/output/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+.ipynb_checkpoints/
+
+# Generated during conversion / inference
+output/tf_savedmodel/
+predictions.csv
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
