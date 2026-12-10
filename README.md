@@ -1,6 +1,6 @@
-# Car Viewpoint Classifier
+# CarCompass
 
-Predicts the camera viewpoint of a car image — **front, frontleft, frontright, rear, rearleft, rearright** — using a MobileNetV2 model exported to TFLite for mobile/edge deployment.
+**Which way is the car facing?** CarCompass predicts the camera viewpoint of a car image — **front, frontleft, frontright, rear, rearleft, rearright** — using a MobileNetV2 model exported to TFLite for mobile/edge deployment.
 
 Built for the ClearQuote CV Engineer assignment.
 
