@@ -1,6 +1,6 @@
-# CarCompass
+# DentScope
 
-**Which way is the car facing?** CarCompass predicts the camera viewpoint of a car image — **front, frontleft, frontright, rear, rearleft, rearright** — using a MobileNetV2 model exported to TFLite for mobile/edge deployment.
+**Know which side of the car every damage is on.** DentScope is the viewpoint stage of an AI vehicle damage inspection pipeline. It predicts the camera viewpoint of a car photo — **front, frontleft, frontright, rear, rearleft, rearright** — so damages detected in the image (scratches, dents, cracks) can be mapped to the correct side and panel of the vehicle. The model is a MobileNetV2 exported to TFLite, so it runs on-device during a phone-based inspection.
 
 Built for the ClearQuote CV Engineer assignment.
 
