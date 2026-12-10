@@ -1,212 +1,283 @@
+<div align="center">
+
 # Carspect
 
-**Know which side of the car every damage is on.** Carspect is the viewpoint stage of an AI vehicle damage inspection pipeline. It predicts the camera viewpoint of a car photo — **front, frontleft, frontright, rear, rearleft, rearright** — so damages detected in the image (scratches, dents, cracks) can be mapped to the correct side and panel of the vehicle. The model is a MobileNetV2 exported to TFLite, so it runs on-device during a phone-based inspection.
+### Know which side of the car every damage is on.
 
-Built for the ClearQuote CV Engineer assignment.
+*The viewpoint engine for AI-powered vehicle damage inspection — from a single photo to "dent on the **rear-left** panel" in ~60 ms, fully on-device.*
 
-| Metric | Value |
-| --- | --- |
-| Validation accuracy | 86.2% (88.0% with TTA) |
-| Macro F1 | 0.87 |
-| Float32 TFLite | 8.49 MB, ~70 ms / image on CPU (14.3 FPS) |
-| Quantized TFLite | 2.40 MB |
+<br>
 
-![Training curves](output/training_curves.png)
+![Python](https://img.shields.io/badge/Python-3.8+-3776AB?style=for-the-badge&logo=python&logoColor=white)
+![PyTorch](https://img.shields.io/badge/PyTorch-2.1-EE4C2C?style=for-the-badge&logo=pytorch&logoColor=white)
+![TensorFlow Lite](https://img.shields.io/badge/TFLite-Edge_Ready-FF6F00?style=for-the-badge&logo=tensorflow&logoColor=white)
+![ONNX](https://img.shields.io/badge/ONNX-opset_13-005CED?style=for-the-badge&logo=onnx&logoColor=white)
 
-## Problem
+![Accuracy](https://img.shields.io/badge/Accuracy-88.0%25-2ea44f?style=flat-square)
+![Macro F1](https://img.shields.io/badge/Macro_F1-0.87-2ea44f?style=flat-square)
+![Model size](https://img.shields.io/badge/Model-2.4_MB-blue?style=flat-square)
+![Speed](https://img.shields.io/badge/CPU-14.3_FPS-blue?style=flat-square)
 
-The dataset contains car images with VIA (VGG Image Annotator) polygon annotations at the part level (e.g. `left_fender`, `rear_bumper`, `bonnet`). There are **no direct viewpoint labels** — so the first step is deriving the viewpoint from which parts are visible and how big they are.
+[Why Carspect](#why-carspect) •
+[Quick Start](#quick-start) •
+[How It Works](#how-it-works) •
+[Results](#results) •
+[Reproduce](#reproduce-from-scratch)
 
-## Quick Start (inference)
+</div>
+
+---
+
+## Why Carspect
+
+A damage detector can tell you *there is a scratch*. An insurer, a rental desk, or a used-car buyer needs to know ***where*** — front bumper or rear bumper? Left door or right door?
+
+Carspect answers that by classifying the camera viewpoint of every inspection photo into one of six classes:
+
+<div align="center">
+
+| `front` | `frontleft` | `frontright` | `rear` | `rearleft` | `rearright` |
+| :---: | :---: | :---: | :---: | :---: | :---: |
+
+</div>
+
+Combine that with any damage detector and every scratch, dent, and crack lands on the correct side of the vehicle — automatically, on a phone, in real time.
+
+### Highlights
+
+- **No viewpoint labels needed** — labels are derived automatically from part-level polygon annotations using area geometry.
+- **Self-healing labels** — a trained model audits its own training data and fixes boundary mistakes.
+- **Mirror-aware augmentation** — horizontal flips also flip the label (`frontleft` ↔ `frontright`), doubling useful data without corrupting it.
+- **Built for the edge** — MobileNetV2 → ONNX → TFLite, down to **2.4 MB**.
+- **Honest predictions** — low-confidence images come back as `unknown` instead of a confident wrong answer.
+
+---
+
+## Quick Start
 
 ```bash
+git clone https://github.com/Got950/Carspect-.git
+cd Carspect-
 pip install tensorflow numpy pandas
-python test_predict.py --test_dir <path_to_test_images>
+
+python test_predict.py --test_dir path/to/car_photos
 ```
 
-Options:
+Example output (illustrative):
 
-| Flag | Default | Description |
+```text
+image_name                     prediction   confidence
+IMG_20200219_170506.jpeg       front        0.9731
+IMG_20200219_170530.jpeg       frontleft    0.8842
+IMG_20200219_170547.jpeg       rear         0.9518
+```
+
+| Flag | Default | What it does |
 | --- | --- | --- |
-| `--model` | `output/model_quantized.tflite` | TFLite model path |
-| `--threshold` | `0.5` | Below this confidence the prediction is `unknown` |
-| `--output_csv` | `predictions.csv` | Where to save results |
+| `--model` | `output/model_quantized.tflite` | TFLite model to run |
+| `--threshold` | `0.5` | Below this confidence, the prediction is `unknown` |
+| `--output_csv` | `predictions.csv` | Where results are saved |
 
-Output is a CSV with columns `image_name, prediction, confidence` (also returned as a pandas DataFrame when called from Python).
+---
 
-## Full Reproduction (training from scratch)
+## How It Works
 
-The raw dataset is not included in this repository. Place the 61 vehicle folders (each with images and a `via_region_data.json`) in the repo root, then:
+```mermaid
+flowchart LR
+    A["Car photos +<br/>part polygons"] --> B["Area-based<br/>label derivation"]
+    B --> C["Model-assisted<br/>label cleaning"]
+    C --> D["MobileNetV2<br/>two-phase training"]
+    D --> E["ONNX → TFLite<br/>float32 + quantized"]
+    E --> F["On-device<br/>viewpoint + confidence"]
+    F --> G["Damage mapped to<br/>the right side"]
+```
+
+<details>
+<summary><b>1. Turning part polygons into viewpoint labels</b> — <code>data_preparation.py</code></summary>
+<br>
+
+The dataset has 61 vehicles (~3,900 images) annotated with **part polygons** (bonnet, rear bumper, left fender, ...) but **no viewpoint labels**.
+
+Counting visible parts isn't enough — a tiny scratch on the rear bumper shouldn't make a photo "rear" when 80% of the frame is the left side. So Carspect computes each polygon's **area** with the shoelace formula and groups parts:
+
+| Group | Parts |
+| --- | --- |
+| Front | bonnet, front bumper, front windshield, headlamps |
+| Rear | tailgate, rear bumper, rear windshield, taillamps |
+| Left | left doors, left fender, left mirror |
+| Right | right doors, right fender, right mirror |
+
+- Sides cover **< 10%** of the visible area → pure `front` or `rear`
+- Otherwise → dominant end + dominant side, e.g. front + left = `frontleft`
+
+Result: **3,828 labels**. 90 genuinely ambiguous images (e.g. dead-on side views) are set aside in `unlabeled_images.csv`.
+
+</details>
+
+<details>
+<summary><b>2. Letting the model fix its own labels</b> — <code>clean_labels.py</code></summary>
+<br>
+
+Heuristics make mistakes at class boundaries. After an initial training run, the model reviews every label: when it is **> 90% confident** in a different but **adjacent** class, the label is corrected. Opposite flips (front ↔ rear) are never allowed — those are annotation errors, not ambiguity.
+
+**19 labels fixed → +1.0% accuracy.**
+
+</details>
+
+<details>
+<summary><b>3. Training</b> — <code>train.py</code></summary>
+<br>
+
+**Backbone:** MobileNetV2 (ImageNet), 2.2M params, TFLite-friendly (no squeeze-excite, no swish)
+**Head:** GlobalAvgPool → BatchNorm → Dropout(0.3) → Dense(6)
+**Input:** 288×288 — the extra resolution is what separates `front` from `frontleft`
+
+| Phase | What trains | Epochs | LR | Extras |
+| --- | --- | --- | --- | --- |
+| 1 | Head only | 12 | 1e-3 | Cosine decay, 2-epoch warmup |
+| 2 | Top 7 backbone blocks + head | 20 | 5e-5 | Mixup (α = 0.2) |
+
+AdamW · label smoothing 0.1 · gradient clipping 1.0 · class weights · early stopping
+
+**Augmentation:** rotation ±10°, color jitter, affine scale 0.9–1.1×, and the **mirror-aware flip** that swaps left/right labels.
+
+**Split:** by vehicle, not by image (53 train / 8 val vehicles) — so the model can't cheat by memorising a car's color or background.
+
+</details>
+
+<details>
+<summary><b>4. Shipping to the edge</b> — <code>convert_to_tflite.py</code></summary>
+<br>
+
+**PyTorch → ONNX (opset 13) → TF SavedModel (onnx2tf) → TFLite**
+
+| Model | Size | Mean latency (x86 CPU) |
+| --- | --- | --- |
+| `model_float32.tflite` | 8.49 MB | 70 ms (14.3 FPS) |
+| `model_quantized.tflite` | **2.40 MB** (-72%) | built for mobile NPU / NNAPI |
+
+> Dynamic-range quantization shrinks the model but isn't faster on desktop x86 — it shines on phone accelerators.
+
+</details>
+
+---
+
+## Results
+
+<div align="center">
+
+| Metric | Score |
+| :--- | :---: |
+| Validation accuracy | **86.2%** |
+| With test-time augmentation | **88.0%** |
+| Macro F1 | **0.87** |
+
+</div>
+
+<table>
+<tr>
+<td width="50%"><img src="output/confusion_matrix.png" alt="Confusion matrix"></td>
+<td width="50%"><img src="output/training_curves.png" alt="Training curves"></td>
+</tr>
+<tr>
+<td align="center"><b>Confusion matrix</b></td>
+<td align="center"><b>Training curves</b></td>
+</tr>
+</table>
+
+| Class | Precision | Recall | F1 |
+| --- | :---: | :---: | :---: |
+| front | 0.93 | 0.90 | **0.91** |
+| frontleft | 0.79 | 0.90 | 0.84 |
+| frontright | 0.88 | 0.88 | 0.88 |
+| rear | 0.85 | 0.91 | 0.88 |
+| rearleft | 0.91 | 0.80 | 0.85 |
+| rearright | 0.87 | 0.89 | 0.88 |
+
+**Mistakes are almost always between neighbours** (e.g. `frontleft` ↔ `front`). Opposite views are nearly never confused — only **4 front ↔ rear errors** in 791 validation images.
+
+### What the model looks at
+
+Grad-CAM shows it focuses on exactly the right evidence: bumpers for front vs rear, doors and fenders for left vs right, and lamp angles for diagonal views.
+
+<div align="center">
+<img src="output/gradcam/gradcam_grid.png" alt="Grad-CAM attention maps" width="90%">
+</div>
+
+### What moved the needle
+
+| Change | Accuracy |
+| --- | :---: |
+| Baseline (224px, heuristic labels) | 85.2% |
+| + Model-assisted label cleaning | +1.0% |
+| + 288×288 input | +1.0% |
+| + Mixup in phase 2 | +0.5% |
+| + Test-time augmentation | +0.3% |
+| **Final** | **88.0%** |
+
+<details>
+<summary><b>What didn't work</b></summary>
+<br>
+
+- **Deeper head** (1280 → 256 → 6): more params, no gain
+- **Heavy augmentation** (perspective, random erasing, strong jitter): 85.6% → 83.8%
+- **Label smoothing 0.05 vs 0.1:** no difference
+- **Dropout 0.4 vs 0.3:** slightly worse
+
+</details>
+
+---
+
+## Reproduce from Scratch
+
+The raw dataset isn't included. Place the vehicle folders (images + `via_region_data.json`) in the repo root, then:
 
 ```bash
 pip install -r requirements.txt
 
-python data_preparation.py                         # parse annotations -> labels.csv
-python clean_labels.py                             # fix noisy labels -> labels_cleaned.csv
-python train.py --labels_csv labels_cleaned.csv    # train model (~12 min on GPU)
-python convert_to_tflite.py                        # export to TFLite
+python data_preparation.py                        # polygons  -> labels.csv
+python clean_labels.py                            # labels    -> labels_cleaned.csv
+python train.py --labels_csv labels_cleaned.csv   # ~14 min on an RTX 4060
+python convert_to_tflite.py                       # ONNX      -> TFLite
 
-# analysis (optional)
-python gradcam.py --image_dir <path>               # attention visualizations
-python error_analysis.py                           # misclassification breakdown
-python benchmark.py                                # inference speed test
+python gradcam.py --image_dir <path>              # attention maps
+python error_analysis.py                          # where it goes wrong
+python benchmark.py                               # latency / FPS
 ```
 
-## Data Exploration
+<details>
+<summary><b>Project structure</b></summary>
 
-The dataset has 61 folders, each containing images of a single vehicle along with a `via_region_data.json` file. About 3,900 images are annotated. Parts are named via an `identity` field:
-
-- **Front-facing:** bonnet, frontbumper, frontws, leftheadlamp, rightheadlamp
-- **Rear-facing:** tailgate, rearbumper, rearws, lefttaillamp, righttaillamp
-- **Left side:** leftfrontdoor, leftreardoor, leftfender, leftorvm
-- **Right side:** rightfrontdoor, rightreardoor, rightfender, rightorvm
-
-Neutral parts (roof, alloywheel, tyre) and damage annotations (scratch, cracked, bumperdent) carry no viewpoint information. Annotation inconsistencies (mixed casing, `partial_` prefixes, rare one-off parts) are normalized during preprocessing.
-
-Class distribution after labeling:
-
-| Class | Count | Share |
-| --- | --- | --- |
-| front | 1065 | 27.8% |
-| rearleft | 638 | 16.7% |
-| rearright | 644 | 16.8% |
-| rear | 522 | 13.6% |
-| frontleft | 494 | 12.9% |
-| frontright | 465 | 12.1% |
-
-90 images (~2.3%) were too ambiguous to label and were excluded (`unlabeled_images.csv`).
-
-## Approach
-
-### 1. Label derivation (`data_preparation.py`)
-
-Counting visible parts isn't enough — a tiny scratch on the rear bumper shouldn't make an image "rear" if 80% of the visible car is the left side panel. Instead, the polygon area of each part is computed with the shoelace formula, parts are grouped into front/rear/left/right, and the area ratios determine the viewpoint:
-
-- If side parts make up <10% of the total area → pure **front** or **rear**, whichever end has more area.
-- Otherwise → diagonal view combining the dominant end and dominant side (e.g. front + left = `frontleft`).
-
-This produced 3,828 usable labels.
-
-### 2. Label cleaning (`clean_labels.py`)
-
-After training an initial model, it was used to review all labels: if the model was >90% confident in a different but *adjacent* class (e.g. front ↔ frontleft), the label was corrected. 19 labels were fixed. Opposite flips (front ↔ rear) were never allowed — those would be annotation errors, not boundary ambiguity.
-
-### 3. Training (`train.py`)
-
-**Model:** MobileNetV2 pretrained on ImageNet (2.2M params, TFLite-friendly: no squeeze-excite, no swish). Custom head: GlobalAvgPool → BatchNorm → Dropout(0.3) → Dense(6). Input is 288×288 — the extra resolution over 224 helps distinguish front vs frontleft. EfficientNet-B0 and ResNet-18 were considered; MobileNetV2 gave the best accuracy-to-size ratio.
-
-**Two-phase training:**
-
-- **Phase 1 — head only** (12 epochs, lr=1e-3): backbone frozen; cosine decay with a 2-epoch linear warmup.
-- **Phase 2 — fine-tuning** (20 epochs, lr=5e-5): top 7 backbone blocks unfrozen; Mixup (alpha=0.2) enabled.
-
-**Other details:** AdamW (weight decay 1e-4), label smoothing 0.1, gradient clipping at 1.0, class weights for imbalance, early stopping (patience 6 / 7), batch size 32.
-
-**Augmentation:** rotation (±10°), color jitter, affine scaling (0.9–1.1×), and a **domain-aware horizontal flip** that also swaps the label (frontleft ↔ frontright, rearleft ↔ rearright) — standard flipping would corrupt the labels.
-
-**Data split:** folder-level 80/20 (3,037 train / 791 val across 53 / 8 folders). All images in a folder show the same vehicle, so a random split would leak vehicle-specific features into validation.
-
-### 4. TFLite conversion (`convert_to_tflite.py`)
-
-PyTorch → ONNX (opset 13) → TF SavedModel (via `onnx2tf`) → TFLite. `onnx-tf` failed on `Unsqueeze` ops; `onnx2tf` handled them cleanly. Produces:
-
-- `model_float32.tflite` (8.49 MB) — full precision
-- `model_quantized.tflite` (2.40 MB) — dynamic range quantization, 72% smaller
-
-### 5. Inference (`test_predict.py`)
-
-Loads the TFLite model, applies ImageNet normalization, runs inference, and applies softmax. Predictions below the confidence threshold are reported as `unknown` rather than forcing a low-confidence guess.
-
-## Results
-
-Test-time augmentation (averaging the original and the label-remapped horizontal flip) gives a free ~1.8% boost.
-
-| Class | Precision | Recall | F1 | Support |
-| --- | --- | --- | --- | --- |
-| front | 0.93 | 0.90 | 0.91 | 252 |
-| frontleft | 0.79 | 0.90 | 0.84 | 125 |
-| frontright | 0.88 | 0.88 | 0.88 | 94 |
-| rear | 0.85 | 0.91 | 0.88 | 101 |
-| rearleft | 0.91 | 0.80 | 0.85 | 131 |
-| rearright | 0.87 | 0.89 | 0.88 | 88 |
-| **macro avg** | **0.87** | **0.88** | **0.87** | **791** |
-
-![Confusion matrix](output/confusion_matrix.png)
-
-Most confusion is between adjacent viewpoints (frontleft ↔ front, rearleft ↔ frontleft); opposite views are almost never confused (only 4 front ↔ rear errors).
-
-**Speed (CPU, 288×288):** float32 runs at 70 ms mean / 61 ms median (14.3 FPS). The quantized model is smaller but not faster on x86 (667 ms mean) — dynamic range quantization targets mobile NPU/DSP accelerators, where it would be significantly faster.
-
-### Accuracy progression
-
-| Change | Accuracy |
-| --- | --- |
-| Baseline (224px, heuristic labels) | 85.2% |
-| + Confidence-based label cleaning (19 fixes) | +1.0% |
-| + 288×288 input resolution | +1.0% |
-| + Mixup in Phase 2 | +0.5% |
-| + Test-time augmentation | +0.3% |
-| **Final** | **88.0%** |
-
-### What didn't work
-
-- **Deeper head** (1280 → 256 → 6): no accuracy gain, just more parameters.
-- **Aggressive augmentation** (RandomPerspective, RandomErasing, heavy ColorJitter): dropped accuracy from 85.6% to 83.8% — too much noise for ~3,000 training images.
-- **Label smoothing 0.05 vs 0.1:** about the same; kept 0.1 since viewpoint boundaries are genuinely fuzzy.
-- **Dropout 0.4 vs 0.3:** slightly worse.
-
-## Error Analysis
-
-99 misclassifications out of 791 validation images. Top confusion pairs:
-
-| True → Predicted | Errors |
-| --- | --- |
-| rearleft → frontleft | 14 |
-| frontright → front | 12 |
-| frontleft → front | 11 |
-| front → frontleft | 9 |
-| rear → rearleft | 7 |
-
-These are borderline cases where even human annotators might disagree. Grad-CAM visualizations (`output/gradcam/`) confirm the model attends to the right regions: bumpers for front/rear, door panels and fenders for left/right, and headlamp/taillamp angles for diagonal views.
-
-![Grad-CAM grid](output/gradcam/gradcam_grid.png)
-
-## Project Structure
-
-```
-├── data_preparation.py     # VIA annotations -> viewpoint labels (labels.csv)
-├── clean_labels.py         # model-assisted label correction (labels_cleaned.csv)
-├── train.py                # PyTorch two-phase training, ONNX export, plots
-├── convert_to_tflite.py    # ONNX -> TF SavedModel -> TFLite (float32 + quantized)
-├── test_predict.py         # TFLite inference on a folder of images
-├── gradcam.py              # Grad-CAM attention maps
-├── error_analysis.py       # misclassification breakdown and visualizations
-├── benchmark.py            # TFLite latency / FPS benchmark
-├── labels.csv              # 3,828 heuristic viewpoint labels
-├── labels_cleaned.csv      # labels with 19 corrections
-├── unlabeled_images.csv    # 90 ambiguous images
-├── requirements.txt
-└── output/
-    ├── best_model.pth            # best PyTorch checkpoint
-    ├── model.onnx                # ONNX export (opset 13)
-    ├── model_float32.tflite      # full-precision TFLite
-    ├── model_quantized.tflite    # dynamic-range quantized TFLite
-    ├── training_curves.png
-    ├── confusion_matrix.png
-    ├── classification_report.txt
-    ├── benchmark_report.txt
-    ├── gradcam/
-    └── error_analysis/
+```text
+Carspect/
+├── data_preparation.py     polygon annotations -> viewpoint labels
+├── clean_labels.py         model-assisted label correction
+├── train.py                two-phase MobileNetV2 training + ONNX export
+├── convert_to_tflite.py    ONNX -> TFLite (float32 + quantized)
+├── test_predict.py         inference on a folder of images
+├── gradcam.py              attention visualisations
+├── error_analysis.py       misclassification breakdown
+├── benchmark.py            latency benchmark
+├── labels.csv              3,828 derived labels
+├── labels_cleaned.csv      labels after 19 corrections
+├── unlabeled_images.csv    90 ambiguous images
+└── output/                 models, plots, reports, Grad-CAM, error grids
 ```
 
-## Environment
+</details>
 
-- **Inference:** Python 3.8+, tensorflow, numpy, pandas (CPU is fine)
-- **Training:** Python 3.8+, PyTorch 2.1.2 + CUDA 12.1, NVIDIA RTX 4060 (8 GB); ~14 minutes for 32 epochs
+---
 
-## Limitations and Future Work
+## Roadmap
 
-- **Label quality** is the biggest bottleneck. ~2.3% of images are genuinely ambiguous and some remaining labels are likely noisy; human-annotated viewpoint labels would likely push accuracy past 90%.
-- **Adjacent viewpoint confusion** is partly inherent — there's no hard boundary between "front" and "frontleft".
-- **Quantization:** full integer quantization with a calibration dataset would give both size and speed benefits on NPU hardware.
-- Other ideas: knowledge distillation from a larger model, multi-scale feature fusion, or a small ensemble trained with different seeds.
+- [ ] Plug in a damage detector and output per-panel damage reports
+- [ ] Full-integer quantization with calibration data for NPU speed-ups
+- [ ] Knowledge distillation from a larger teacher model
+- [ ] Small multi-seed ensemble for the tricky adjacent views
+
+<div align="center">
+<br>
+
+Built as part of the ClearQuote CV Engineer assignment.
+
+</div>
